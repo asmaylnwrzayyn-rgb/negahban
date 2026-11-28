@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">نگهبان</string>
+    <string name="service_desc">نگهبان نوشته‌های روی صفحه را بررسی می‌کند و اگر محتوای بزرگسالان ببیند، آن را می‌بندد. هیچ اطلاعاتی از گوشی بیرون فرستاده نمی‌شود و با فیلترشکن تداخل ندارد.</string>
+</resources>
