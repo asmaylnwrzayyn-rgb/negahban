@@ -4,11 +4,59 @@ on:
   push:
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 jobs:
   build:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.10"
+
+      - name: Prepare picture model
+        continue-on-error: true
+        run: |
+          pip install tensorflow==2.15.0 tensorflow-hub==0.15.0
+          mkdir -p model app/src/main/assets
+          curl -L --fail -o model/m.zip https://github.com/GantMan/nsfw_model/releases/download/1.1.0/nsfw_mobilenet_v2_140_224.zip && unzip -o -q model/m.zip -d model || true
+          curl -L --fail -o model/m.h5 https://s3.amazonaws.com/ir_public/nsfwjscdn/nsfw_mobilenet2.224x224.h5 || true
+          python - <<'EOF'
+          import os, glob
+          import tensorflow as tf
+          out = "app/src/main/assets/nsfw.tflite"
+          data = None
+          for pb in glob.glob("model/**/saved_model.pb", recursive=True):
+              try:
+                  c = tf.lite.TFLiteConverter.from_saved_model(os.path.dirname(pb))
+                  c.optimizations = [tf.lite.Optimize.DEFAULT]
+                  data = c.convert()
+                  print("converted", pb)
+                  break
+              except Exception as e:
+                  print("saved_model failed", e)
+          if data is None:
+              import tensorflow_hub as hub
+              for h5 in glob.glob("model/**/*.h5", recursive=True):
+                  try:
+                      m = tf.keras.models.load_model(h5, custom_objects={"KerasLayer": hub.KerasLayer}, compile=False)
+                      c = tf.lite.TFLiteConverter.from_keras_model(m)
+                      c.optimizations = [tf.lite.Optimize.DEFAULT]
+                      data = c.convert()
+                      print("converted", h5)
+                      break
+                  except Exception as e:
+                      print("h5 failed", e)
+          if data:
+              open(out, "wb").write(data)
+              print("model size", len(data))
+          else:
+              print("NO MODEL")
+          EOF
+
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -16,8 +64,35 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: "8.10.2"
-      - run: gradle assembleDebug --no-daemon
+      - name: Signing key
+        env:
+          KS: ${{ secrets.KEYSTORE_B64 }}
+        run: |
+          if [ -n "$KS" ]; then
+            echo "$KS" | base64 -d > "$RUNNER_TEMP/negahban.jks"
+            echo "KEYSTORE_FILE=$RUNNER_TEMP/negahban.jks" >> "$GITHUB_ENV"
+          fi
+      - run: gradle assembleRelease --no-daemon
+        env:
+          KEY_PASS: ${{ secrets.KEY_PASS }}
+      - run: cp app/build/outputs/apk/release/app-release.apk negahban.apk
       - uses: actions/upload-artifact@v4
         with:
           name: negahban-apk
-          path: app/build/outputs/apk/debug/app-debug.apk
+          path: negahban.apk
+      - uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v${{ github.run_number }}
+          name: نگهبان نسخه ${{ github.run_number }}
+          files: negahban.apk
+          body: |
+            🛡️ نگهبان: مسدودکننده‌ی محتوای بزرگسالان (متن و تصویر). با فیلترشکن تداخل ندارد و هیچ اطلاعاتی از گوشی بیرون نمی‌فرستد.
+
+            نصب:
+            1. فایل negahban.apk را از پایین همین صفحه دانلود کنید.
+            2. برنامه‌ی SAI را از Play Store نصب کنید و negahban.apk را با آن نصب کنید (برای اینکه اندروید جلوی روشن کردنش را نگیرد).
+            3. نگهبان را باز کنید و «روشن کردن نگهبان» را بزنید، سپس در دسترس‌پذیری آن را روشن کنید.
+            4. «فعال کردن ضدحذف» را بزنید.
+            5. در آخر یک رمز بگذارید و آن را به یک فرد مورد اعتماد بدهید.
+
+            نیاز به اندروید ۸ یا بالاتر. تشخیص تصویر روی اندروید ۱۱ به بالا کار می‌کند.
