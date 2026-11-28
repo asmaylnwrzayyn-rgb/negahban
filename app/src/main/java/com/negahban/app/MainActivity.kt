@@ -1,6 +1,8 @@
 package com.negahban.app
 
 import android.app.Activity
+import android.app.admin.DevicePolicyManager
+import android.content.ComponentName
 import android.content.Intent
 import android.os.Bundle
 import android.provider.Settings
@@ -18,6 +20,7 @@ class MainActivity : Activity() {
 
     private lateinit var status: TextView
     private lateinit var enableBtn: Button
+    private lateinit var adminBtn: Button
     private lateinit var pinHint: TextView
     private lateinit var pinInput: EditText
     private lateinit var pinBtn: Button
@@ -45,6 +48,16 @@ class MainActivity : Activity() {
             toast("در لیست، «نگهبان» را پیدا و روشن کنید")
         }
         root.addView(enableBtn)
+
+        adminBtn = Button(this)
+        adminBtn.text = "فعال کردن ضدحذف"
+        adminBtn.setOnClickListener {
+            val i = Intent(DevicePolicyManager.ACTION_ADD_DEVICE_ADMIN)
+            i.putExtra(DevicePolicyManager.EXTRA_DEVICE_ADMIN, ComponentName(this, AdminReceiver::class.java))
+            i.putExtra(DevicePolicyManager.EXTRA_ADD_EXPLANATION, "با فعال کردن این، نگهبان از گوشی حذف نمی‌شود.")
+            startActivity(i)
+        }
+        root.addView(adminBtn)
 
         root.addView(label("\n🔒 رمز", 20f, Gravity.START))
         pinHint = label("", 15f, Gravity.START)
@@ -103,6 +116,12 @@ class MainActivity : Activity() {
         val on = isServiceOn()
         status.text = if (on) "✅ نگهبان روشن است" else "❌ نگهبان خاموش است"
         enableBtn.visibility = if (on) View.GONE else View.VISIBLE
+        val dpm = getSystemService(DEVICE_POLICY_SERVICE) as DevicePolicyManager
+        val admin = dpm.isAdminActive(ComponentName(this, AdminReceiver::class.java))
+        adminBtn.visibility = if (admin) View.GONE else View.VISIBLE
+        status.text = status.text.toString() + if (admin) "\n✅ ضدحذف فعال است" else "\n❌ ضدحذف خاموش است"
+        val hasModel = try { assets.open("nsfw.tflite").close(); true } catch (e: Exception) { false }
+        status.text = status.text.toString() + if (hasModel) "\n✅ تشخیص تصویر فعال است" else "\n❌ تشخیص تصویر در دسترس نیست"
 
         val hasPin = Prefs.hasPin(this)
         val unlocked = Prefs.isUnlocked(this)
