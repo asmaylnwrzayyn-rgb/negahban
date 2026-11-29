@@ -5,6 +5,7 @@ import android.app.admin.DevicePolicyManager
 import android.content.ComponentName
 import android.content.Intent
 import android.os.Bundle
+import android.os.SystemClock
 import android.provider.Settings
 import android.text.InputType
 import android.view.Gravity
@@ -114,14 +115,20 @@ class MainActivity : Activity() {
 
     private fun refresh() {
         val on = isServiceOn()
-        status.text = if (on) "✅ نگهبان روشن است" else "❌ نگهبان خاموش است"
-        enableBtn.visibility = if (on) View.GONE else View.VISIBLE
+        val alive = SystemClock.uptimeMillis() - WatchService.heartbeat < 30000
+        status.text = when {
+            on && alive -> "✅ نگهبان روشن است"
+            on -> "⚠️ نگهبان از کار افتاده؛ یک بار خاموش و روشنش کنید"
+            else -> "❌ نگهبان خاموش است"
+        }
+        enableBtn.visibility = if (on && alive) View.GONE else View.VISIBLE
         val dpm = getSystemService(DEVICE_POLICY_SERVICE) as DevicePolicyManager
         val admin = dpm.isAdminActive(ComponentName(this, AdminReceiver::class.java))
         adminBtn.visibility = if (admin) View.GONE else View.VISIBLE
         status.text = status.text.toString() + if (admin) "\n✅ ضدحذف فعال است" else "\n❌ ضدحذف خاموش است"
-        val hasModel = try { assets.open("nsfw.tflite").close(); true } catch (e: Exception) { false }
-        status.text = status.text.toString() + if (hasModel) "\n✅ تشخیص تصویر فعال است" else "\n❌ تشخیص تصویر در دسترس نیست"
+        val fix = WatchService.canFix(this)
+        status.text = status.text.toString() + if (fix) "\n✅ روشن شدن خودکار فعال است" else "\n❌ روشن شدن خودکار خاموش است"
+        WatchService.start(this)
 
         val hasPin = Prefs.hasPin(this)
         val unlocked = Prefs.isUnlocked(this)
