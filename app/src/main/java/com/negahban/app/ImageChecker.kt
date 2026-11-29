@@ -4,6 +4,9 @@ import android.app.admin.DeviceAdminReceiver
 import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Paint
+import android.graphics.Rect
 import org.tensorflow.lite.Interpreter
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
@@ -14,6 +17,10 @@ class ImageChecker(ctx: Context) {
     private val input = ByteBuffer.allocateDirect(4 * size * size * 3).order(ByteOrder.nativeOrder())
     private val output = Array(1) { FloatArray(5) }
     private val pixels = IntArray(size * size)
+    private val small = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+    private val canvas = Canvas(small)
+    private val paint = Paint(Paint.FILTER_BITMAP_FLAG)
+    private var lastSig = 0L
 
     val ready: Boolean get() = interp != null
 
@@ -24,7 +31,7 @@ class ImageChecker(ctx: Context) {
             buf.put(bytes)
             buf.rewind()
             val opts = Interpreter.Options()
-            opts.setNumThreads(2)
+            opts.setNumThreads(1)
             val i = Interpreter(buf, opts)
             i.resizeInput(0, intArrayOf(1, size, size, 3))
             i.allocateTensors()
@@ -38,18 +45,25 @@ class ImageChecker(ctx: Context) {
         val w = bmp.width
         val h = bmp.height
         val side = minOf(w, h)
-        val tops = listOf(0, (h - side) / 2, h - side).distinct()
-        for (top in tops) {
-            val crop = Bitmap.createBitmap(bmp, (w - side) / 2, top, side, side)
-            if (score(crop) >= 0.6f) return true
+        val left = (w - side) / 2
+        val tops = listOf((h - side) / 2, 0, h - side).distinct()
+        for ((n, top) in tops.withIndex()) {
+            canvas.drawBitmap(bmp, Rect(left, top, left + side, top + side), Rect(0, 0, size, size), paint)
+            small.getPixels(pixels, 0, size, 0, 0, size, size)
+            if (n == 0) {
+                var sig = 0L
+                var k = 0
+                while (k < pixels.size) { sig = sig * 31 + (pixels[k] and 0xE0E0E0); k += 211 }
+                if (sig == lastSig) return false
+                lastSig = sig
+            }
+            if (score() >= 0.6f) { lastSig = 0L; return true }
         }
         return false
     }
 
-    private fun score(bmp: Bitmap): Float {
+    private fun score(): Float {
         val m = interp ?: return 0f
-        val s = Bitmap.createScaledBitmap(bmp, size, size, true)
-        s.getPixels(pixels, 0, size, 0, 0, size, size)
         input.rewind()
         for (p in pixels) {
             input.putFloat(((p shr 16) and 0xFF) / 255f)
