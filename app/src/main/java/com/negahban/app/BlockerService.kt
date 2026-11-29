@@ -6,6 +6,7 @@ import android.graphics.Bitmap
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import android.os.PowerManager
 import android.os.SystemClock
 import android.view.Display
 import android.view.accessibility.AccessibilityEvent
@@ -46,7 +47,7 @@ class BlockerService : AccessibilityService() {
         val pkg = event.packageName?.toString() ?: return
         if (pkg == packageName || pkg in ScreenText.skip) return
         val now = SystemClock.uptimeMillis()
-        if (event.eventType == AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED && now - lastScan < 500) return
+        if (event.eventType == AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED && now - lastScan < 1000) return
         lastScan = now
 
         val text = ScreenText.read(event, try { rootInActiveWindow } catch (e: Throwable) { null })
@@ -69,8 +70,10 @@ class BlockerService : AccessibilityService() {
         if (Build.VERSION.SDK_INT < 30) return
         val c = checker ?: return
         if (!c.ready) return
+        val pm = getSystemService(POWER_SERVICE) as PowerManager
+        if (!pm.isInteractive) return
         val now = SystemClock.uptimeMillis()
-        if (busy || now - lastShot < 1500) return
+        if (busy || now - lastShot < 3000) return
         lastShot = now
         busy = true
         try {
@@ -78,10 +81,15 @@ class BlockerService : AccessibilityService() {
                 override fun onSuccess(result: ScreenshotResult) {
                     try {
                         val hb = result.hardwareBuffer
-                        val bmp = Bitmap.wrapHardwareBuffer(hb, result.colorSpace)
-                            ?.copy(Bitmap.Config.ARGB_8888, false)
+                        val hw = Bitmap.wrapHardwareBuffer(hb, result.colorSpace)
+                        val bmp = hw?.copy(Bitmap.Config.ARGB_8888, false)
+                        hw?.recycle()
                         hb.close()
-                        if (bmp != null && c.isNsfw(bmp)) main.post { block() }
+                        if (bmp != null) {
+                            val bad = c.isNsfw(bmp)
+                            bmp.recycle()
+                            if (bad) main.post { block() }
+                        }
                     } catch (e: Throwable) {
                     } finally {
                         busy = false
