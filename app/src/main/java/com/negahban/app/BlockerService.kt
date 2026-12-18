@@ -52,7 +52,9 @@ class BlockerService : AccessibilityService() {
         val pkg = event.packageName?.toString() ?: return
         if (pkg == packageName || pkg in ScreenText.skip) return
         val now = SystemClock.uptimeMillis()
-        if (event.eventType == AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED && now - lastScan < 700) return
+        val quick = event.eventType == AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED ||
+            event.eventType == AccessibilityEvent.TYPE_VIEW_SCROLLED
+        if (quick && now - lastScan < 250) return
         lastScan = now
 
         val text = ScreenText.read(event, try { rootInActiveWindow } catch (e: Throwable) { null })
@@ -79,16 +81,15 @@ class BlockerService : AccessibilityService() {
 
     private fun block() {
         val now = SystemClock.uptimeMillis()
-        if (now - lastBlock < 1500) return
+        if (now - lastBlock < 300) return
         lastBlock = now
-        performGlobalAction(GLOBAL_ACTION_BACK)
+        // Leave the page at once (home), not just one step back, so the page cannot stay open.
+        performGlobalAction(GLOBAL_ACTION_HOME)
         try {
             val i = Intent(this, BlockActivity::class.java)
             i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
             startActivity(i)
-        } catch (e: Throwable) {
-            performGlobalAction(GLOBAL_ACTION_HOME)
-        }
+        } catch (e: Throwable) { }
     }
 
     override fun onInterrupt() {}
