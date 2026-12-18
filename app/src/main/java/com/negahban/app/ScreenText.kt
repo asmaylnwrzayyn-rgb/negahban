@@ -20,6 +20,14 @@ object ScreenText {
         return Words.normalize(raw)
     }
 
+    fun readRoot(root: AccessibilityNodeInfo): String {
+        val sb = StringBuilder()
+        collect(root, sb, 0, IntArray(1))
+        var raw = sb.toString()
+        if (raw.length > 30000) raw = raw.substring(0, 30000)
+        return Words.normalize(raw)
+    }
+
     fun isDangerous(text: String, appLabel: String): Boolean {
         val t = text.lowercase()
         val label = appLabel.lowercase()
