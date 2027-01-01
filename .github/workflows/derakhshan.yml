@@ -56,9 +56,19 @@ jobs:
             echo "$KS" | base64 -d > "$RUNNER_TEMP/negahban.jks"
             echo "KEYSTORE_FILE=$RUNNER_TEMP/negahban.jks" >> "$GITHUB_ENV"
           fi
-      - run: gradle assembleRelease --no-daemon -p derakhshan
+      - name: Build
         env:
           KEY_PASS: ${{ secrets.KEY_PASS }}
+        run: |
+          set +e
+          gradle assembleRelease --no-daemon --console=plain -p derakhshan > build.log 2>&1
+          code=$?
+          if [ $code -ne 0 ]; then
+            ERR=$(grep -E "^e: |error:|What went wrong|Could not|Execution failed|Unresolved|Duplicate" build.log | head -10 | sed 's#file:///home/runner/work/negahban/negahban/derakhshan/##' | tr '\n' '|' | cut -c1-1200)
+            echo "::error title=Gradle failed::$ERR"
+            tail -60 build.log
+            exit $code
+          fi
       - run: cp derakhshan/build/outputs/apk/release/*.apk derakhshan.apk
       - uses: softprops/action-gh-release@v2
         with:
