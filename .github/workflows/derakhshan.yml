@@ -20,6 +20,27 @@ jobs:
           rm -rf derakhshan
           for z in derakhshan*.zip; do unzip -o -q "$z"; done
           ls -R derakhshan | head -50
+      - name: Download fonts
+        run: |
+          mkdir -p derakhshan/assets/fonts
+          B=https://raw.githubusercontent.com/google/fonts/main/ofl
+          get() { curl -fsSL --retry 2 -o "derakhshan/assets/fonts/$2" "$1" || echo "SKIP $2"; }
+          get $B/lalezar/Lalezar-Regular.ttf Lalezar-Regular.ttf
+          get https://raw.githubusercontent.com/rastikerdar/vazirmatn/master/fonts/ttf/Vazirmatn-Bold.ttf Vazirmatn-Bold.ttf
+          get $B/tajawal/Tajawal-ExtraBold.ttf Tajawal-ExtraBold.ttf
+          get $B/amiri/Amiri-Bold.ttf Amiri-Bold.ttf
+          get $B/harmattan/Harmattan-Bold.ttf Harmattan-Bold.ttf
+          get $B/arefruqaa/ArefRuqaa-Bold.ttf ArefRuqaa-Bold.ttf
+          get $B/rakkas/Rakkas-Regular.ttf Rakkas-Regular.ttf
+          get $B/katibeh/Katibeh-Regular.ttf Katibeh-Regular.ttf
+          get $B/scheherazadenew/ScheherazadeNew-Bold.ttf ScheherazadeNew-Bold.ttf
+          get $B/poppins/Poppins-Bold.ttf Poppins-Bold.ttf
+          get $B/bebasneue/BebasNeue-Regular.ttf BebasNeue-Regular.ttf
+          get $B/pacifico/Pacifico-Regular.ttf Pacifico-Regular.ttf
+          get $B/lobster/Lobster-Regular.ttf Lobster-Regular.ttf
+          # throw away anything that is not a real font file
+          find derakhshan/assets/fonts -name "*.ttf" -size -5k -delete
+          ls -la derakhshan/assets/fonts
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -46,5 +67,5 @@ jobs:
           make_latest: false
           files: derakhshan.apk
           body: |
-            ✨ درخشان: ویرایش ویدیو، پاک کردن نویز و تنظیم صدا.
+            ✨ درخشان: ویرایش ویدیو، پاک کردن نویز، رنگ و کیفیت و زیرنویس.
             فایل derakhshan.apk را دانلود کنید و نصب کنید.
